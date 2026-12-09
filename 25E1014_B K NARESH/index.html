@@ -1,0 +1,366 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#1457d9">
+  <meta name="description" content="QR MAPHUB - QRコードで訪問スポットを記録・管理する地図アプリ">
+  <title>QR MAPHUB</title>
+
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="style.css">
+
+</head>
+<body>
+
+<header class="topbar">
+
+  <!-- QR MAPHUB BRAND LOGO -->
+  <a class="brand" href="#">
+    <span class="brand-icon">⌖</span>
+    <span class="brand-text">QR MAP<span class="brand-hub">HUB</span></span>
+  </a>
+
+  <div class="topbar-actions">
+    <span class="connection-label" id="mapProviderLabel">OpenStreetMap Search</span>
+
+    <select id="languageSelect" aria-label="Language">
+      <option value="ja">日本語</option>
+      <option value="en">English</option>
+    </select>
+  </div>
+
+</header>
+
+<main class="container">
+
+  <section class="welcome">
+    <div>
+      <p class="eyebrow">LOCATION WORKSPACE</p>
+      <h1 data-i18n="title">訪問した場所を地図に記録。</h1>
+      <p data-i18n="subtitle">QRコードを読み込んで訪問場所を管理しましょう。</p>
+    </div>
+
+    <button id="locateBtn" class="btn light">
+      ◎ <span data-i18n="myLocation">現在地</span>
+    </button>
+  </section>
+
+  <section class="stats">
+
+    <article class="stat-card">
+      <span data-i18n="totalSpots">登録スポット</span>
+      <strong id="totalCount">0</strong>
+    </article>
+
+    <article class="stat-card">
+      <span data-i18n="categories">カテゴリー</span>
+      <strong id="categoryCount">0</strong>
+    </article>
+
+    <article class="stat-card">
+      <span data-i18n="latest">最新の登録</span>
+      <strong id="lastAddedValue">—</strong>
+    </article>
+
+  </section>
+
+  <section class="layout">
+
+    <div class="left-column">
+
+      <!-- QR SCANNER -->
+      <article class="panel">
+
+        <h2 data-i18n="scanner">QRコード読み込み</h2>
+
+        <p class="muted" data-i18n="scannerHelp">
+          場所,緯度,経度 の形式で読み込みます。
+        </p>
+
+        <div id="reader"></div>
+
+        <div class="button-row">
+
+          <button id="startCameraBtn" class="btn primary" data-i18n="startCamera">
+            カメラを起動
+          </button>
+
+          <button id="stopCameraBtn" class="btn outline" disabled data-i18n="stopCamera">
+            停止
+          </button>
+
+        </div>
+
+        <label class="upload-box">
+          <span>↑</span>
+          <b data-i18n="upload">QR画像をアップロード</b>
+          <small data-i18n="uploadHelp">画像ファイルを選択してください</small>
+          <input type="file" id="qrFile" accept="image/*">
+        </label>
+
+        <div id="scanMessage" class="message" role="status" data-i18n="scanWaiting">
+          QRコードを読み込んでください。
+        </div>
+
+        <form id="manualForm">
+
+          <label for="manualQr" data-i18n="manualEntry">
+            QRテキストを手入力（テスト用）
+          </label>
+
+          <div class="inline-form">
+            <input id="manualQr" type="text" placeholder="大阪城,34.6873,135.5259">
+
+            <button class="btn dark" type="submit" data-i18n="register">
+              登録
+            </button>
+          </div>
+
+        </form>
+
+      </article>
+
+      <!-- DATA MANAGEMENT -->
+      <article class="panel">
+
+        <h2 data-i18n="dataTitle">データ管理</h2>
+
+        <div class="button-row">
+
+          <button id="exportBtn" class="btn outline" data-i18n="export">
+            JSON Export
+          </button>
+
+          <label class="btn outline file-button">
+            <span data-i18n="import">JSON Import</span>
+            <input type="file" id="importFile" accept=".json,application/json">
+          </label>
+
+          <button id="clearBtn" class="btn danger" data-i18n="clearAll">
+            すべて削除
+          </button>
+
+        </div>
+
+        <p id="dataMessage" class="muted"></p>
+
+      </article>
+
+    </div>
+
+    <div class="right-column">
+
+      <!-- MAP -->
+      <article class="panel map-panel">
+
+        <div class="panel-heading">
+
+          <div>
+            <h2 data-i18n="mapTitle">訪問スポットマップ</h2>
+            <p class="muted" data-i18n="mapHelp">
+              場所を検索して地図上で選択できます。
+            </p>
+          </div>
+
+          <div class="map-tools">
+
+            <select id="mapLayerSelect" aria-label="Map layer">
+              <option value="global" data-i18n="globalMap">世界地図（標準）</option>
+              <option value="gsi" data-i18n="japanMap">日本地図（国土地理院）</option>
+              <option value="photo" data-i18n="aerialMap">日本・航空写真</option>
+            </select>
+
+          </div>
+
+        </div>
+
+        <!-- PLACE SEARCH -->
+        <div class="place-search-wrap">
+
+          <div class="place-search">
+
+            <span class="search-icon">⌕</span>
+
+            <input
+              id="placeSearchInput"
+              type="search"
+              autocomplete="off"
+              placeholder="場所・駅・施設名を検索..."
+              data-i18n-placeholder="placeSearch"
+            >
+
+            <button
+              id="searchPlaceBtn"
+              type="button"
+              class="btn primary search-place-btn"
+              data-i18n="searchPlace"
+            >検索</button>
+
+            <button
+              id="clearPlaceSearch"
+              type="button"
+              class="clear-search"
+              aria-label="Clear search"
+            >×</button>
+
+          </div>
+
+          <div id="searchSuggestions" class="suggestions hidden" role="listbox"></div>
+
+        </div>
+
+        <p id="placeSearchStatus" class="search-status" aria-live="polite" data-i18n="searchHint">
+          例：大阪城、なんば駅、京都駅
+        </p>
+
+        <div id="map"></div>
+
+        <div class="map-footer">
+          <span data-i18n="mapAttribution">地図データ：国土地理院 / OpenStreetMap</span>
+          <span id="mapSpotCount">0 spots</span>
+        </div>
+
+        <!-- SELECTED PLACE -->
+        <section id="selectedPlaceCard" class="selected-place hidden">
+
+          <div class="selected-place-top">
+
+            <div>
+              <p class="eyebrow" data-i18n="selectedPlace">選択した場所</p>
+              <h3 id="selectedPlaceName">—</h3>
+            </div>
+
+            <button id="closeSelectedPlace" class="icon-btn" aria-label="Close">
+              ×
+            </button>
+
+          </div>
+
+          <p id="selectedPlaceAddress" class="muted"></p>
+
+          <div class="coordinates">
+            <span>Lat: <b id="selectedLat">—</b></span>
+            <span>Lng: <b id="selectedLng">—</b></span>
+          </div>
+
+          <div class="button-row">
+
+            <button id="addSelectedPlaceBtn" class="btn primary" data-i18n="saveAsSpot">
+              QR MAPHUBに登録
+            </button>
+
+            <a
+              id="directionsLink"
+              class="btn outline"
+              href="#"
+              target="_blank"
+              rel="noopener noreferrer"
+              data-i18n="directions"
+            >経路を検索</a>
+
+          </div>
+
+        </section>
+
+      </article>
+
+      <!-- SPOT LIST -->
+      <article class="panel">
+
+        <h2 data-i18n="listTitle">スポット一覧</h2>
+
+        <div class="filters">
+
+          <input
+            type="search"
+            id="searchInput"
+            data-i18n-placeholder="search"
+            placeholder="登録済みスポットを検索"
+          >
+
+          <select id="categoryFilter">
+            <option value="all" data-i18n="allCategories">
+              すべてのカテゴリー
+            </option>
+          </select>
+
+        </div>
+
+        <div id="spotList"></div>
+
+        <div id="emptyState" class="empty-state">
+          <span>⌖</span>
+          <b data-i18n="emptyTitle">まだスポットがありません</b>
+          <small data-i18n="emptyHelp">QRコードを読み込んでください。</small>
+        </div>
+
+      </article>
+
+    </div>
+
+  </section>
+
+  <footer>
+    QR MAPHUB ·
+    <span data-i18n="footer">データはこのブラウザに保存されます。</span>
+  </footer>
+
+</main>
+
+<!-- EDIT SPOT DIALOG -->
+<dialog id="editDialog">
+
+  <form id="editForm">
+
+    <h2 data-i18n="editTitle">スポットを編集</h2>
+
+    <input type="hidden" id="editId">
+
+    <label for="editName" data-i18n="name">場所の名前</label>
+    <input id="editName" required maxlength="100">
+
+    <label for="editCategory" data-i18n="category">カテゴリー</label>
+
+    <select id="editCategory">
+      <option value="Other">Other</option>
+      <option value="Tourism">Tourism</option>
+      <option value="Restaurant">Restaurant</option>
+      <option value="Shopping">Shopping</option>
+      <option value="School">School</option>
+      <option value="Work">Work</option>
+    </select>
+
+    <label for="editLat">Latitude</label>
+    <input id="editLat" type="number" step="any" required>
+
+    <label for="editLng">Longitude</label>
+    <input id="editLng" type="number" step="any" required>
+
+    <label for="editMemo" data-i18n="memo">メモ</label>
+    <textarea id="editMemo"></textarea>
+
+    <div class="button-row">
+
+      <button type="button" id="cancelEdit" class="btn outline" data-i18n="cancel">
+        キャンセル
+      </button>
+
+      <button type="submit" class="btn primary" data-i18n="save">
+        保存
+      </button>
+
+    </div>
+
+  </form>
+
+</dialog>
+
+<!-- JAVASCRIPT LIBRARIES -->
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="script.js"></script>
+
+</body>
+</html>
